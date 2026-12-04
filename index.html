@@ -54,6 +54,11 @@
     <button id="rot">Автовращение</button>
     <button id="full">На весь экран</button>
   </div>
+  <div class="row" style="margin-top:9px;align-items:center;font-size:12px;color:#b9c6d4">
+    <label for="fov">Угол обзора</label>
+    <input id="fov" type="range" min="15" max="70" value="30" style="width:150px">
+    <span id="fovv">30°</span>
+  </div>
   <div id="hint">
     <b>Мышь:</b> левая кнопка — вращать, правая — сдвигать, колесо — приблизить.<br>
     <b>Телефон:</b> один палец — вращать, два — приблизить и сдвинуть.
@@ -97,9 +102,9 @@ app.appendChild(renderer.domElement);
 const scene = new THREE.Scene();
 const SKY = new THREE.Color(0x9cc3e6);
 scene.background = SKY;
-scene.fog = new THREE.Fog(SKY, 250, 700);
+scene.fog = new THREE.Fog(SKY, 500, 2200);
 
-const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 2000);
+const camera = new THREE.PerspectiveCamera(30, window.innerWidth / window.innerHeight, 0.1, 8000);   // узкий угол: без растяжения по краям
 camera.position.set(60, 45, 80);
 
 const controls = new OrbitControls(camera, renderer.domElement);
@@ -120,7 +125,7 @@ scene.add(sun, sun.target);
 
 // ---- земля ----
 const ground = new THREE.Mesh(
-  new THREE.CircleGeometry(900, 64),
+  new THREE.CircleGeometry(6000, 64),
   new THREE.MeshStandardMaterial({ color: 0x7f9a6a, roughness: 1 })
 );
 ground.rotation.x = -Math.PI / 2;
@@ -164,15 +169,15 @@ new GLTFLoader().load(
     sc.left = -R; sc.right = R; sc.top = R; sc.bottom = -R; sc.near = 1; sc.far = R * 5;
     sc.updateProjectionMatrix();
 
-    const d = Math.max(size.x, size.z);
+    const d = Math.min(Math.max(size.x, size.z), 70);   // размер самого здания, без дальних газонов
     // Blender: юг = -Y, а в glTF это +Z, поэтому вход (юг) смотрит в сторону +Z
     views = {
-      overview: { pos: [center.x + d * 0.75, center.y + d * 0.55, center.z + d * 0.95], target: [center.x, center.y, center.z] },
-      entrance: { pos: [-0.44, 4.5, 37], target: [-0.44, 5.5, 17.5] },
-      yard:     { pos: [-0.44, 14, 40], target: [-0.44, 6, 14] },
-      top:      { pos: [center.x, center.y + d * 1.05, center.z + 0.01], target: [center.x, center.y, center.z] },
+      overview: { pos: [center.x + d * 0.65, center.y + d * 0.42, center.z + d * 0.8], target: [center.x, center.y, center.z] },
+      entrance: { pos: [-0.44, 5, 52], target: [-0.44, 5.5, 17.5] },
+      yard:     { pos: [-0.44, 22, 62], target: [-0.44, 6, 14] },
+      top:      { pos: [center.x, center.y + d * 1.35, center.z + 0.01], target: [center.x, center.y, center.z] },
     };
-    controls.maxDistance = d * 3;
+    controls.maxDistance = d * 4;
     controls.minDistance = 1.5;
     goTo('overview', true);
 
@@ -214,6 +219,12 @@ rotBtn.addEventListener('click', () => {
   rotBtn.classList.toggle('on', controls.autoRotate);
 });
 controls.addEventListener('start', () => { anim = null; });
+
+const fovEl = document.getElementById('fov'), fovv = document.getElementById('fovv');
+fovEl.addEventListener('input', () => {
+  camera.fov = +fovEl.value; fovv.textContent = fovEl.value + '°';
+  camera.updateProjectionMatrix();
+});
 
 document.getElementById('full').addEventListener('click', () => {
   if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
