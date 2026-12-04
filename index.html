@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>3D-модель колледжа РТК</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #8fb4d9; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  #app { position: fixed; inset: 0; }
+  canvas { display: block; outline: none; touch-action: none; }
+
+  #panel {
+    position: fixed; top: 14px; left: 14px; z-index: 5; max-width: calc(100vw - 28px);
+    background: rgba(18, 24, 33, .78); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    color: #eef3f8; border-radius: 14px; padding: 12px 14px; box-shadow: 0 6px 24px rgba(0,0,0,.25);
+  }
+  #panel h1 { margin: 0 0 8px; font-size: 16px; font-weight: 650; letter-spacing: .2px; }
+  .row { display: flex; flex-wrap: wrap; gap: 6px; }
+  button {
+    font: inherit; font-size: 13px; color: #eef3f8; cursor: pointer;
+    background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.16);
+    border-radius: 9px; padding: 7px 11px; transition: background .15s, transform .05s;
+  }
+  button:hover { background: rgba(255,255,255,.22); }
+  button:active { transform: scale(.97); }
+  button.on { background: #2f7de1; border-color: #5b9cf0; }
+  #hint { margin-top: 9px; font-size: 12px; line-height: 1.45; color: #b9c6d4; }
+  #hint b { color: #eef3f8; font-weight: 600; }
+
+  #loader {
+    position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    background: linear-gradient(#1a2330, #2a3a50); color: #eef3f8; transition: opacity .5s;
+  }
+  #loader.done { opacity: 0; pointer-events: none; }
+  #loader .title { font-size: 20px; font-weight: 650; margin-bottom: 18px; }
+  #bar { width: min(320px, 70vw); height: 8px; background: rgba(255,255,255,.15); border-radius: 8px; overflow: hidden; }
+  #bar i { display: block; height: 100%; width: 0; background: #5b9cf0; transition: width .15s; }
+  #pct { margin-top: 10px; font-size: 13px; color: #b9c6d4; }
+  #err { margin-top: 14px; max-width: 80vw; text-align: center; color: #ffb4a8; font-size: 14px; line-height: 1.5; display: none; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+
+<div id="panel">
+  <h1>Колледж РТК · 3D-модель</h1>
+  <div class="row">
+    <button data-view="overview">Общий вид</button>
+    <button data-view="entrance">Вход</button>
+    <button data-view="yard">Двор</button>
+    <button data-view="top">Сверху</button>
+    <button id="rot">Автовращение</button>
+    <button id="full">На весь экран</button>
+  </div>
+  <div id="hint">
+    <b>Мышь:</b> левая кнопка — вращать, правая — сдвигать, колесо — приблизить.<br>
+    <b>Телефон:</b> один палец — вращать, два — приблизить и сдвинуть.
+  </div>
+</div>
+
+<div id="loader">
+  <div class="title">Загрузка модели колледжа…</div>
+  <div id="bar"><i></i></div>
+  <div id="pct">0%</div>
+  <div id="err"></div>
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+const MODEL_URL = './College_PTK.glb';
+
+const app = document.getElementById('app');
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.0;
+app.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+const SKY = new THREE.Color(0x9cc3e6);
+scene.background = SKY;
+scene.fog = new THREE.Fog(SKY, 250, 700);
+
+const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 2000);
+camera.position.set(60, 45, 80);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+controls.maxPolarAngle = Math.PI * 0.499;   // не уходить под землю
+controls.screenSpacePanning = true;
+controls.autoRotateSpeed = 0.7;
+
+// ---- свет ----
+scene.add(new THREE.HemisphereLight(0xdcecff, 0x6b7a5c, 1.15));
+const sun = new THREE.DirectionalLight(0xfff2dd, 2.4);
+sun.castShadow = true;
+sun.shadow.mapSize.set(4096, 4096);
+sun.shadow.bias = -0.0004;
+sun.shadow.normalBias = 0.05;
+scene.add(sun, sun.target);
+
+// ---- земля ----
+const ground = new THREE.Mesh(
+  new THREE.CircleGeometry(900, 64),
+  new THREE.MeshStandardMaterial({ color: 0x7f9a6a, roughness: 1 })
+);
+ground.rotation.x = -Math.PI / 2;
+ground.position.y = -0.06;
+ground.receiveShadow = true;
+scene.add(ground);
+
+// ---- загрузка ----
+const loader = document.getElementById('loader');
+const bar = document.querySelector('#bar i');
+const pct = document.getElementById('pct');
+const err = document.getElementById('err');
+
+let box = new THREE.Box3(), center = new THREE.Vector3(), size = new THREE.Vector3();
+let views = {};
+
+new GLTFLoader().load(
+  MODEL_URL,
+  (gltf) => {
+    const model = gltf.scene;
+    model.traverse((o) => {
+      if (o.isMesh) {
+        o.castShadow = true;
+        o.receiveShadow = true;
+        const mats = Array.isArray(o.material) ? o.material : [o.material];
+        mats.forEach((m) => { if (m && m.transparent) m.depthWrite = false; });
+      }
+    });
+    scene.add(model);
+
+    box.setFromObject(model);
+    box.getCenter(center);
+    box.getSize(size);
+    ground.position.y = box.min.y - 0.06;
+
+    // тень покрывает всю модель
+    const R = Math.max(size.x, size.z) * 0.75;
+    sun.position.set(center.x + R * 0.8, center.y + R * 1.3, center.z + R * 0.6);
+    sun.target.position.copy(center);
+    const sc = sun.shadow.camera;
+    sc.left = -R; sc.right = R; sc.top = R; sc.bottom = -R; sc.near = 1; sc.far = R * 5;
+    sc.updateProjectionMatrix();
+
+    const d = Math.max(size.x, size.z);
+    // Blender: юг = -Y, а в glTF это +Z, поэтому вход (юг) смотрит в сторону +Z
+    views = {
+      overview: { pos: [center.x + d * 0.75, center.y + d * 0.55, center.z + d * 0.95], target: [center.x, center.y, center.z] },
+      entrance: { pos: [-0.44, 4.5, 37], target: [-0.44, 5.5, 17.5] },
+      yard:     { pos: [-0.44, 14, 40], target: [-0.44, 6, 14] },
+      top:      { pos: [center.x, center.y + d * 1.05, center.z + 0.01], target: [center.x, center.y, center.z] },
+    };
+    controls.maxDistance = d * 3;
+    controls.minDistance = 1.5;
+    goTo('overview', true);
+
+    loader.classList.add('done');
+  },
+  (e) => {
+    const p = e.lengthComputable ? e.loaded / e.total : 0;
+    bar.style.width = (p * 100).toFixed(0) + '%';
+    pct.textContent = e.lengthComputable ? (p * 100).toFixed(0) + '%' : (e.loaded / 1048576).toFixed(1) + ' МБ';
+  },
+  (e) => {
+    console.error(e);
+    err.style.display = 'block';
+    err.innerHTML = 'Не удалось загрузить модель <b>College_PTK.glb</b>.<br>' +
+      'Если страница открыта прямо из папки (file://), браузер блокирует загрузку: ' +
+      'запустите start_local.bat или откройте сайт через GitHub Pages.';
+  }
+);
+
+// ---- плавный переход камеры ----
+let anim = null;
+function goTo(name, instant = false) {
+  const v = views[name];
+  if (!v) return;
+  const toPos = new THREE.Vector3(...v.pos), toTar = new THREE.Vector3(...v.target);
+  if (instant) {
+    camera.position.copy(toPos); controls.target.copy(toTar); controls.update();
+    return;
+  }
+  anim = { t: 0, fromPos: camera.position.clone(), fromTar: controls.target.clone(), toPos, toTar };
+}
+
+document.querySelectorAll('[data-view]').forEach((b) =>
+  b.addEventListener('click', () => goTo(b.dataset.view)));
+
+const rotBtn = document.getElementById('rot');
+rotBtn.addEventListener('click', () => {
+  controls.autoRotate = !controls.autoRotate;
+  rotBtn.classList.toggle('on', controls.autoRotate);
+});
+controls.addEventListener('start', () => { anim = null; });
+
+document.getElementById('full').addEventListener('click', () => {
+  if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
+  else document.exitFullscreen?.();
+});
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+const clock = new THREE.Clock();
+renderer.setAnimationLoop(() => {
+  const dt = Math.min(clock.getDelta(), 0.05);
+  if (anim) {
+    anim.t = Math.min(1, anim.t + dt / 1.1);
+    const k = ease(anim.t);
+    camera.position.lerpVectors(anim.fromPos, anim.toPos, k);
+    controls.target.lerpVectors(anim.fromTar, anim.toTar, k);
+    if (anim.t >= 1) anim = null;
+  }
+  controls.update();
+  renderer.render(scene, camera);
+});
+</script>
+</body>
+</html>
